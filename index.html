@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="RutaOptima: planificador de rutas en cuadrícula con A*, BFS y Dijkstra." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f5fd1'/%3E%3Cpath d='M3 12V4h6v8h4' stroke='%23f2b705' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+    <title>RutaOptima · Planificador de rutas con A*</title>
+    <script>
+      // Apply the theme before the first paint to avoid a light/dark flash.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem('rutaoptima-theme'); } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#board">Saltar al tablero</a>
+
+    <header class="app-header">
+      <div class="brand">
+        <h1>RutaOptima</h1>
+        <p class="subtitle">Planificador de rutas con A* · comparación con BFS y Dijkstra</p>
+      </div>
+      <button id="theme-toggle" class="btn btn-ghost" type="button" aria-label="Cambiar a modo oscuro" aria-pressed="false">
+        🌙 Modo oscuro
+      </button>
+    </header>
+
+    <main class="layout">
+      <section class="board-panel card" aria-labelledby="board-title">
+        <div class="board-head">
+          <h2 id="board-title">Tablero</h2>
+          <fieldset class="tools">
+            <legend>Herramienta</legend>
+            <label class="tool"><input type="radio" name="tool" value="wall" checked /> <span>Obstáculo</span></label>
+            <label class="tool"><input type="radio" name="tool" value="erase" /> <span>Borrar</span></label>
+            <label class="tool"><input type="radio" name="tool" value="start" /> <span>Inicio</span></label>
+            <label class="tool"><input type="radio" name="tool" value="goal" /> <span>Fin</span></label>
+          </fieldset>
+        </div>
+
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas
+            id="board"
+            tabindex="0"
+            role="application"
+            aria-roledescription="tablero de rutas"
+            aria-label="Tablero. Usa las flechas para moverte y Espacio o Enter para aplicar la herramienta seleccionada."
+          ></canvas>
+        </div>
+
+        <p class="hint">
+          Haz clic y arrastra para pintar obstáculos. Arrastra <strong>I</strong> (inicio) o <strong>F</strong> (fin)
+          para moverlos. Clic derecho borra.
+        </p>
+
+        <ul class="legend" aria-label="Leyenda de colores">
+          <li><span class="swatch swatch-start" aria-hidden="true"></span>Inicio</li>
+          <li><span class="swatch swatch-goal" aria-hidden="true"></span>Fin</li>
+          <li><span class="swatch swatch-wall" aria-hidden="true"></span>Obstáculo</li>
+          <li><span class="swatch swatch-visited" aria-hidden="true"></span>Nodo expandido</li>
+          <li><span class="swatch swatch-path" aria-hidden="true"></span>Camino</li>
+        </ul>
+      </section>
+
+      <aside class="side-panel">
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+
+        <section class="card" aria-labelledby="controls-title">
+          <h2 id="controls-title">Controles</h2>
+          <div class="field">
+            <label for="algorithm">Algoritmo</label>
+            <select id="algorithm" aria-label="Algoritmo de búsqueda">
+              <option value="astar" selected>A* (Manhattan)</option>
+              <option value="bfs">BFS (anchura)</option>
+              <option value="dijkstra">Dijkstra</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="speed">Velocidad de animación</label>
+            <input id="speed" type="range" min="1" max="10" value="6" aria-label="Velocidad de animación, de 1 a 10" />
+          </div>
+          <div class="button-grid">
+            <button id="btn-calculate" class="btn btn-primary" type="button" aria-label="Calcular ruta con el algoritmo seleccionado">Calcular ruta</button>
+            <button id="btn-compare" class="btn btn-secondary" type="button" aria-label="Comparar A*, BFS y Dijkstra">Comparar algoritmos</button>
+            <button id="btn-clear" class="btn" type="button" aria-label="Limpiar el tablero">Limpiar</button>
+            <button id="btn-example" class="btn" type="button" aria-label="Cargar mapa de ejemplo">Ejemplo</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="size-title">
+          <h2 id="size-title">Tamaño de la cuadrícula</h2>
+          <div class="size-row">
+            <div class="field">
+              <label for="cols">Columnas</label>
+              <input id="cols" type="number" min="10" max="60" value="30" inputmode="numeric" />
+            </div>
+            <div class="field">
+              <label for="rows">Filas</label>
+              <input id="rows" type="number" min="8" max="40" value="20" inputmode="numeric" />
+            </div>
+            <button id="btn-size" class="btn" type="button" aria-label="Aplicar el nuevo tamaño de cuadrícula">Aplicar</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="stats-title">
+          <h2 id="stats-title">Estadísticas</h2>
+          <dl class="stats">
+            <div><dt>Algoritmo</dt><dd id="stat-algorithm">—</dd></div>
+            <div><dt>Nodos expandidos</dt><dd id="stat-expanded">—</dd></div>
+            <div><dt>Longitud del camino</dt><dd id="stat-length">—</dd></div>
+            <div><dt>Coste</dt><dd id="stat-cost">—</dd></div>
+            <div><dt>Tiempo</dt><dd id="stat-time">—</dd></div>
+          </dl>
+        </section>
+
+        <section class="card" aria-labelledby="compare-title">
+          <h2 id="compare-title">Comparación</h2>
+          <div class="table-wrap">
+            <table class="compare-table">
+              <caption class="visually-hidden">Comparación de A*, Dijkstra y BFS sobre el tablero actual</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Algoritmo</th>
+                  <th scope="col">Nodos</th>
+                  <th scope="col">Coste</th>
+                  <th scope="col">Tiempo (ms)</th>
+                  <th scope="col">¿Óptimo?</th>
+                </tr>
+              </thead>
+              <tbody id="compare-body">
+                <tr><td colspan="5" class="empty">Pulsa «Comparar algoritmos».</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p id="compare-note" class="note"></p>
+        </section>
+      </aside>
+    </main>
+
+    <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+
+    <footer class="app-footer">
+      RutaOptima · A* con heurística Manhattan · Movimientos en 4 direcciones con coste 1
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
